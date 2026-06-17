@@ -23,7 +23,7 @@ from pcdl.postprocess import (
     evaluate_directory,
     validate_submission
 )
-from pcdl.pipeline import PersistenceSentinelPipeline
+from pcdl.pipeline import PersistenceSentinelPipeline, generate_mask
 
 __version__ = "1.0.0"
 __all__ = [
@@ -40,4 +40,5 @@ __all__ = [
     "evaluate_directory",
     "validate_submission",
     "PersistenceSentinelPipeline",
+    "generate_mask",
 ]

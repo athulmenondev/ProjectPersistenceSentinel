@@ -20,6 +20,7 @@ from pcdl import (
     pixel_f1,
     pixel_iou,
     validate_submission,
+    generate_mask,
 )
 
 
@@ -39,6 +40,11 @@ def main():
     parser.add_argument("--input-size", type=str, default="256x256", help="Input frame size (WxH)")
     parser.add_argument("--threshold", type=float, default=0.5, help="Binarization threshold")
     parser.add_argument("--min-area", type=int, default=100, help="Minimum connected component area")
+
+    # Persistence parameters (for generate_mask mode)
+    parser.add_argument("--p", type=int, default=60, help="Persistence threshold in seconds (for --generate-mask)")
+    parser.add_argument("--c", type=int, default=90, help="Cooldown period in seconds (for --generate-mask)")
+    parser.add_argument("--generate-mask", action="store_true", help="Run generate_mask mode (requires --video, --p, --c)")
 
     # Evaluation
     parser.add_argument("--eval", action="store_true", help="Run evaluation mode")
@@ -63,6 +69,31 @@ def main():
 
     # Device selection
     device = "cpu" if args.cpu else None
+
+    # Generate mask mode (core PSCDL 2026 deliverable)
+    if args.generate_mask:
+        if not args.video:
+            print("Error: --generate-mask requires --video")
+            sys.exit(1)
+
+        print(f"Running generate_mask on: {args.video}")
+        print(f"  Persistence Threshold (P): {args.p}s")
+        print(f"  Cooldown Period (C):       {args.c}s")
+        print(f"  Output directory:          output_masks/")
+        print("-" * 40)
+
+        generate_mask(p=args.p, c=args.c, video_path=args.video)
+
+        # Validate output
+        validation = validate_submission("output_masks")
+        print(f"\nGenerated {validation['file_count']} masks.")
+        if validation["valid"]:
+            print("Output validation: PASSED")
+        else:
+            print("Output validation: ISSUES FOUND")
+            for err in validation["errors"]:
+                print(f"  - {err}")
+        return 0
 
     # Evaluation mode
     if args.eval:
