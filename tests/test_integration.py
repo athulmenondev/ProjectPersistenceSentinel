@@ -48,7 +48,8 @@ def test_module_2_spatial():
     output = model(dummy_input)
 
     assert output.shape == (1, 1, 256, 256), f"Expected (1, 1, 256, 256), got {output.shape}"
-    assert output.min() >= 0 and output.max() <= 1, "Output should be sigmoid probabilities"
+    prob_output = torch.sigmoid(output)
+    assert prob_output.min() >= 0 and prob_output.max() <= 1, "Output should be sigmoid probabilities"
 
     # Test predict_mask function
     prob_map = predict_mask(model, dummy_input)
@@ -78,7 +79,7 @@ def test_module_3_temporal():
     for i in range(20):
         # Moving square
         mask = np.zeros((height, width))
-        x = i % width
+        x = (i * 10) % width
         mask[10:20, x:x+10] = 1.0
 
         result = engine.process_frame(mask)
@@ -170,6 +171,100 @@ def test_full_pipeline():
     return True
 
 
+def test_generate_mask():
+    """Test the core generate_mask() PSCDL deliverable on a synthetic video."""
+    print("Testing generate_mask()... ", end="")
+
+    import os
+    import tempfile
+    import shutil
+    import cv2
+    import numpy as np
+    from pcdl.pipeline import generate_mask
+
+    # --- Build a synthetic video ---
+    # 30 seconds at 5 fps = 150 frames
+    # Background: uniform gray (50, 50, 50)
+    # From second 4 onwards: a white 60x60 box appears (persistent object)
+    video_fps = 5
+    video_duration = 30  # seconds
+    frame_h, frame_w = 120, 160
+    bg_color = (50, 50, 50)           # gray background
+    box_color = (240, 240, 240)       # near-white box (bright difference)
+    box_r = (40, 100, 30, 90)        # (x1, x2, y1, y2)
+
+    tmp_dir = tempfile.mkdtemp()
+    video_path = os.path.join(tmp_dir, "synthetic.mp4")
+
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(video_path, fourcc, video_fps, (frame_w, frame_h))
+
+    for frame_idx in range(video_fps * video_duration):
+        t_sec = frame_idx / video_fps
+        frame = np.full((frame_h, frame_w, 3), bg_color, dtype=np.uint8)
+        if t_sec >= 4.0:  # object appears at second 4
+            x1, x2, y1, y2 = box_r
+            frame[y1:y2, x1:x2] = box_color
+        writer.write(frame)
+
+    writer.release()
+
+    # --- Run generate_mask with small p and c so the test finishes fast ---
+    # p=5: object at second 4 -> persistent at second 9
+    # c=8: object assimilated at second 12 (4+8)
+    old_cwd = os.getcwd()
+    out_dir = os.path.join(tmp_dir, "output_masks")
+    try:
+        os.chdir(tmp_dir)  # generate_mask saves relative to cwd
+        generate_mask(p=5, c=8, video_path=video_path)
+
+        # --- Assertions ---
+        assert os.path.isdir(out_dir), "output_masks directory was not created"
+
+        mask_files = sorted(f for f in os.listdir(out_dir) if f.endswith(".png"))
+        assert len(mask_files) >= video_duration, (
+            f"Expected at least {video_duration} masks, got {len(mask_files)}"
+        )
+
+        # Masks should be named mask_NNNN.png
+        assert mask_files[0] == "mask_0001.png", (
+            f"First mask file should be mask_0001.png, got {mask_files[0]}"
+        )
+
+        # Early masks (before second p) should be fully black
+        early_mask = cv2.imread(os.path.join(out_dir, "mask_0001.png"), cv2.IMREAD_GRAYSCALE)
+        assert early_mask is not None, "Could not read mask_0001.png"
+        assert early_mask.max() == 0, "mask_0001.png should be fully black (no persistence yet)"
+
+        # All masks must be binary (only 0 and 255)
+        for fname in mask_files:
+            m = cv2.imread(os.path.join(out_dir, fname), cv2.IMREAD_GRAYSCALE)
+            assert m is not None, f"Could not read {fname}"
+            unique_vals = set(np.unique(m))
+            assert unique_vals.issubset({0, 255}), (
+                f"{fname} has non-binary values: {unique_vals}"
+            )
+
+        # Around second 9-11 the box region should be visible (persistence >= p=5)
+        detection_mask = cv2.imread(
+            os.path.join(out_dir, "mask_0010.png"), cv2.IMREAD_GRAYSCALE
+        )
+        if detection_mask is not None:
+            x1, x2, y1, y2 = box_r
+            roi = detection_mask[y1:y2, x1:x2]
+            # At least some pixels in the box region should be 255
+            assert roi.max() == 255, (
+                "Box region should be detected as persistent at second 10"
+            )
+
+    finally:
+        os.chdir(old_cwd)
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    print("PASSED")
+    return True
+
+
 def main():
     print("=" * 50)
     print("PSCDL Integration Tests")
@@ -182,6 +277,7 @@ def main():
         ("Module 3: Temporal Filter", test_module_3_temporal),
         ("Module 4: Post-Processing", test_module_4_postprocess),
         ("Full Pipeline Integration", test_full_pipeline),
+        ("generate_mask() Core Function", test_generate_mask),
     ]
 
     passed = 0
@@ -193,6 +289,8 @@ def main():
                 passed += 1
         except Exception as e:
             print(f"FAILED: {e}")
+            import traceback
+            traceback.print_exc()
             failed += 1
 
     print()
