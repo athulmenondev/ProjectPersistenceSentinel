@@ -5,6 +5,7 @@ Filters out transient motion (cars, pedestrians) and keeps only persistent chang
 """
 
 import numpy as np
+from typing import Optional
 
 
 class TemporalFilter:
@@ -14,17 +15,26 @@ class TemporalFilter:
     A pixel is marked as "persistent change" only if it deviates from
     the background for K consecutive frames.
     """
-    def __init__(self, width: int, height: int, k_frames_threshold: int):
+    def __init__(self, width: int, height: int, k_frames_threshold: int, cooldown_frames: Optional[int] = None, dilation_size: int = 11, increment: int = 3, decay: int = 1):
         """
         Args:
             width: Width of input frames.
             height: Height of input frames.
             k_frames_threshold: Number of consecutive frames a pixel must be
                                 active to be considered an encroachment.
+            cooldown_frames: Number of consecutive frames after which the encroachment
+                             becomes part of the background.
+            dilation_size: Size of rectangular kernel used to dilate mask before persistence accumulation.
+            increment: Value added to persistence matrix when pixel is active.
+            decay: Value subtracted from persistence matrix when pixel is inactive.
         """
         self.width = width
         self.height = height
         self.k_frames = k_frames_threshold
+        self.cooldown_frames = cooldown_frames
+        self.dilation_size = dilation_size
+        self.increment = increment
+        self.decay = decay
 
         # Matrix to keep track of how many consecutive frames a pixel has been active
         self.persistence_matrix = np.zeros((height, width), dtype=np.int32)
@@ -43,15 +53,26 @@ class TemporalFilter:
         Returns:
             Filtered mask where only persistent changes are marked.
         """
-        # Increment counter where mask is active (prob > 0.5), reset where inactive
+        import cv2
+        # Apply a rectangular dilation to handle spatial jitter and ensure overlaps
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (self.dilation_size, self.dilation_size))
+        dilated_mask = cv2.dilate(current_mask.astype(np.uint8), kernel)
+
+        # Increment counter where mask is active; decay where inactive (capped at 0)
         self.persistence_matrix = np.where(
-            current_mask > 0.5,
-            self.persistence_matrix + 1,
-            0
+            dilated_mask > 0.5,
+            self.persistence_matrix + self.increment,
+            np.maximum(self.persistence_matrix - self.decay, 0)
         )
 
-        # Output mask: 1 only where persistence >= threshold
-        persistent_mask = (self.persistence_matrix >= self.k_frames).astype(np.float32)
+        # Output mask: 1 only where persistence >= threshold and < cooldown
+        if self.cooldown_frames is not None:
+            persistent_mask = np.logical_and(
+                self.persistence_matrix >= self.k_frames,
+                self.persistence_matrix < self.cooldown_frames
+            ).astype(np.float32)
+        else:
+            persistent_mask = (self.persistence_matrix >= self.k_frames).astype(np.float32)
 
         return persistent_mask
 

@@ -1,0 +1,19 @@
+PSCDL 2026 - Persistence Scene Change Detection Challenge
+=========================================================
+
+Team Information
+----------------
+Team Name: Team Persistence Sentinel
+
+Members & Roles:
+1. Athul (Lead, Module 1: IO Pipeline)
+   - Responsibility: Video preprocessing, native FPS detection, frame extraction, and pipeline orchestration.
+2. Lekshmi (Module 2: Spatial Model)
+   - Responsibility: Spatial change segmentation using U-Net architecture, optimizing logits/sigmoid outputs.
+3. Jyotsna (Module 3: Temporal Engine)
+   - Responsibility: Temporal persistence filtering logic, implementing persistence threshold and cooldown tracking.
+4. Goutham (Module 4: Post-Processing)
+   - Responsibility: Morphological SNR optimization, connected component filtering, CRF/bilateral fallback, and submission export.
+
+Contact Email: contest@vehant.com (or team contacts if applicable)
+Challenge Link: https://pscdl.org/

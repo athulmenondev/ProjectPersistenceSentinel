@@ -106,13 +106,31 @@ python main.py --demo
 
 ### Python API
 
+#### High-Level Submission API
+
+To satisfy the competition requirements, the required high-level submission interface is implemented as `generate_mask(p: int, c: int, video_path: str)`. It automatically handles native video FPS, maps temporal thresholds to frames (including persistence and cooldown), performs spatial and temporal processing, and saves the binary masks directly to disk in the required format.
+
+```python
+from pcdl import generate_mask
+
+# Generate persistent encroachment masks with:
+# p = 60 seconds (persistence threshold)
+# c = 90 seconds (cooldown period)
+masks = generate_mask(p=60, c=90, video_path="data/dataset/test/video_5/video_5.mp4")
+
+# This will generate and save masks in a directory named after the video (e.g. `./video_5/mask_0001.png`, etc.)
+```
+
+#### Pipeline Class API
+
 ```python
 from pcdl import PersistenceSentinelPipeline
 
 # Initialize pipeline
 pipeline = PersistenceSentinelPipeline(
-    model_path="LH/model.pth",
-    k_frames_threshold=30,  # Persistence threshold
+    model_path="model.pth",
+    k_frames_threshold=30,  # Persistence threshold in frames
+    cooldown_frames=60,     # Cooldown period in frames (optional)
     input_size=(256, 256),
     fps=10,
 )

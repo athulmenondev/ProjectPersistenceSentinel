@@ -78,7 +78,7 @@ def dice_loss(pred, target):
 def predict_mask(model, input_tensor):
     """Run inference on a model and return probability map."""
     model.eval()
-    with torch.no_grad():
+    with torch.inference_mode():
         output = model(input_tensor)
         return torch.sigmoid(output)   # Apply sigmoid here for probability map inference
 

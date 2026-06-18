@@ -39,3 +39,11 @@ data/processed/
 # OS
 .DS_Store
 Thumbs.db
+
+# Large test sets and generated masks
+video_5/
+video_5_tuned/
+eval_temp_v1_0.5_100_True/
+results/
+outputs/
+data/

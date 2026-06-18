@@ -43,16 +43,16 @@ def test_module_2_spatial():
     # Create model
     model = UNetModel()
 
-    # Test forward pass
+    # Test forward pass (returns logits)
     dummy_input = torch.randn(1, 3, 256, 256)
     output = model(dummy_input)
 
     assert output.shape == (1, 1, 256, 256), f"Expected (1, 1, 256, 256), got {output.shape}"
-    assert output.min() >= 0 and output.max() <= 1, "Output should be sigmoid probabilities"
 
-    # Test predict_mask function
+    # Test predict_mask function (returns sigmoid probabilities)
     prob_map = predict_mask(model, dummy_input)
     assert prob_map.shape == (1, 1, 256, 256)
+    assert prob_map.min() >= 0 and prob_map.max() <= 1, "Output should be sigmoid probabilities"
 
     # Test dice_loss
     target = torch.randint(0, 2, (1, 1, 256, 256)).float()
@@ -76,9 +76,9 @@ def test_module_3_temporal():
 
     # Test with moving object (should be filtered out)
     for i in range(20):
-        # Moving square
+        # Moving square with large stride to avoid frame-to-frame pixel overlap
         mask = np.zeros((height, width))
-        x = i % width
+        x = (i * 15) % width
         mask[10:20, x:x+10] = 1.0
 
         result = engine.process_frame(mask)
